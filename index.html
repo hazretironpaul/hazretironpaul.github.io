@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Avusturya İş Döngüsü Teorisi - Makroekonomik Model</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h2 {
+            margin-top: 0;
+            color: #2c3e50;
+        }
+        .controls {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            background: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        button {
+            padding: 10px 18px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            background-color: #e9ecef;
+            color: #495057;
+            transition: all 0.2s;
+        }
+        button:hover {
+            background-color: #dee2e6;
+        }
+        button.active {
+            background-color: #0d6efd;
+            color: white;
+            box-shadow: 0 2px 4px rgba(13, 110, 253, 0.3);
+        }
+        .chart-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            position: relative;
+        }
+        svg {
+            display: block;
+        }
+        .axis-line {
+            stroke: #000;
+            stroke-width: 1.5;
+        }
+        .axis-label {
+            font-size: 16px;
+            font-style: italic;
+            font-family: serif;
+        }
+        .title-label {
+            font-size: 18px;
+            fill: #333;
+            text-anchor: middle;
+            font-weight: bold;
+        }
+        .curve {
+            fill: none;
+            stroke: #2c3e50;
+            stroke-width: 2;
+        }
+        .dashed-link {
+            fill: none;
+            stroke: #6c757d;
+            stroke-width: 1.5;
+            stroke-dasharray: 6,4;
+        }
+        .point {
+            fill: #2c3e50;
+            transition: fill 0.3s;
+        }
+        .hayek-line {
+            stroke: #2c3e50;
+            stroke-width: 1.5;
+        }
+        .malinvestment-point {
+            fill: #dc3545;
+        }
+        .bust-point {
+            fill: #856404;
+        }
+        .error-line {
+            stroke: #dc3545;
+            stroke-dasharray: 4,4;
+            stroke-width: 1.5;
+        }
+        .supply-genuine {
+            stroke: #0d6efd; 
+        }
+        .supply-artificial {
+            stroke: #dc3545; 
+            stroke-dasharray: 8,4; 
+        }
+        .region-malinvestment {
+            fill: rgba(220, 53, 69, 0.2); 
+        }
+        .region-overconsumption {
+            fill: rgba(253, 126, 20, 0.2); 
+        }
+        .region-label {
+            font-size: 12px;
+            font-weight: bold;
+            fill: #333;
+            text-anchor: middle;
+        }
+        .bust-label {
+            font-size: 13px;
+            font-weight: bold;
+            fill: #856404;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Avusturya İş Döngüsü Teorisi (ABCT) Modeli</h2>
+    
+    <div class="controls">
+        <button id="btn-initial" class="active" onclick="updateScenario('initial')">1. Başlangıç Dengesi</button>
+        <button id="btn-savings" onclick="updateScenario('savings')">2. Gerçek Tasarruf Artışı</button>
+        <button id="btn-credit" onclick="updateScenario('credit')">3. Yapay Kredi Genişlemesi (Boom)</button>
+        <button id="btn-bust" onclick="updateScenario('bust')">4. Kriz ve Tasfiye (Bust)</button>
+        <button id="btn-recovery" onclick="updateScenario('recovery')">5. Yeniden Denge (Recovery)</button>
+    </div>
+
+    <div class="chart-container">
+        <div id="model-canvas"></div>
+    </div>
+
+    <script>
+        const width = 950;
+        const height = 850;
+
+        // Origin points for the remaining 3 quadrants
+        const tr_ox = 550, tr_oy = 350; // Top-Right (PPF)
+        const tl_ox = 450, tl_oy = 350; // Top-Left (Hayek)
+        const br_ox = 550, br_oy = 750; // Bottom-Right (Funds)
+
+        const svg = d3.select("#model-canvas")
+            .append("svg")
+            .attr("width", width)
+            .attr("height", height);
+
+        // Arrow marker for dashed lines
+        svg.append("defs").append("marker")
+            .attr("id", "arrow")
+            .attr("viewBox", "0 0 10 10")
+            .attr("refX", "9")
+            .attr("refY", "5")
+            .attr("markerWidth", "6")
+            .attr("markerHeight", "6")
+            .attr("orient", "auto")
+            .append("path")
+            .attr("d", "M 0 0 L 10 5 L 0 10 z")
+            .attr("fill", "#6c757d");
+
+        // --- DRAW STATIC AXES & TITLES ---
+        
+        // Top-Right (PPF)
+        svg.append("line").attr("class", "axis-line").attr("x1", tr_ox).attr("y1", tr_oy).attr("x2", tr_ox + 300).attr("y2", tr_oy);
+        svg.append("line").attr("class", "axis-line").attr("x1", tr_ox).attr("y1", tr_oy).attr("x2", tr_ox).attr("y2", tr_oy - 300);
+        svg.append("text").attr("class", "axis-label").attr("x", tr_ox + 280).attr("y", tr_oy + 20).text("I");
+        svg.append("text").attr("class", "axis-label").attr("x", tr_ox - 20).attr("y", tr_oy - 280).text("C");
+        svg.append("text").attr("class", "title-label").attr("x", tr_ox + 150).attr("y", tr_oy - 260).text("Üretim İmkanları Eğrisi");
+
+        // Top-Left (Hayek Triangle)
+        svg.append("line").attr("class", "axis-line").attr("x1", tl_ox).attr("y1", tl_oy).attr("x2", tl_ox - 350).attr("y2", tl_oy);
+        svg.append("line").attr("class", "axis-line").attr("x1", tl_ox).attr("y1", tl_oy).attr("x2", tl_ox).attr("y2", tl_oy - 300);
+        svg.append("text").attr("class", "axis-label").attr("x", tl_ox - 330).attr("y", tl_oy + 20).text("T");
+        svg.append("text").attr("class", "axis-label").attr("x", tl_ox + 10).attr("y", tl_oy - 280).text("C");
+        svg.append("text").attr("class", "title-label").attr("x", tl_ox - 175).attr("y", tl_oy - 260).text("Üretim Yapısı");
+
+        // Bottom-Right (Loanable Funds)
+        svg.append("line").attr("class", "axis-line").attr("x1", br_ox).attr("y1", br_oy).attr("x2", br_ox + 300).attr("y2", br_oy);
+        svg.append("line").attr("class", "axis-line").attr("x1", br_ox).attr("y1", br_oy).attr("x2", br_ox).attr("y2", br_oy - 300);
+        svg.append("text").attr("class", "axis-label").attr("x", br_ox + 270).attr("y", br_oy + 20).text("S, I");
+        svg.append("text").attr("class", "axis-label").attr("x", br_ox - 20).attr("y", br_oy - 280).text("i");
+        svg.append("text").attr("class", "title-label").attr("x", br_ox + 150).attr("y", br_oy - 260).text("Ödünç Verilebilir Fonlar Piyasası");
+
+
+        // --- DRAW STATIC CURVES ---
+        
+        // PPF Curve (Radius 250)
+        svg.append("path")
+            .attr("class", "curve")
+            .attr("d", `M ${tr_ox} ${tr_oy - 250} A 250 250 0 0 1 ${tr_ox + 250} ${tr_oy}`);
+
+        // Demand Curve (Funds)
+        svg.append("line")
+            .attr("class", "curve")
+            .attr("x1", br_ox + 50).attr("y1", br_oy - 250)
+            .attr("x2", br_ox + 250).attr("y2", br_oy - 50);
+        svg.append("text").attr("class", "axis-label").attr("x", br_ox + 260).attr("y", br_oy - 40).text("D");
+        
+
+        // --- DYNAMIC ELEMENTS GROUPS ---
+        const gHayekRegions = svg.append("g"); 
+        const gHayek = svg.append("g");
+        const gSupply = svg.append("g");
+        const gLines = svg.append("g");
+        const gPoints = svg.append("g");
+
+        // Supply Curves
+        const supplyGenuine = gSupply.append("line").attr("class", "curve supply-genuine");
+        const labelGenuine = gSupply.append("text").attr("class", "axis-label").attr("fill", "#0d6efd");
+        
+        const supplyArtificial = gSupply.append("line").attr("class", "curve supply-artificial").style("opacity", 0);
+        const labelArtificial = gSupply.append("text").attr("class", "axis-label").attr("fill", "#dc3545").style("opacity", 0).text("S+ΔM");
+
+        // Dynamic points
+        const ptFunds = gPoints.append("circle").attr("class", "point").attr("r", 5);
+        const ptPPF = gPoints.append("circle").attr("class", "point").attr("r", 6);
+
+        // Dashed lines
+        const linkI = gLines.append("line").attr("class", "dashed-link").attr("marker-end", "url(#arrow)");
+        const linkC = gLines.append("line").attr("class", "dashed-link").attr("marker-end", "url(#arrow)");
+        
+        // Malinvestment visual gap in PPF
+        const errorLink = gLines.append("line").attr("class", "error-line").style("opacity", 0);
+        const errorText = gLines.append("text").attr("fill", "#dc3545").attr("font-size", "12px").style("opacity", 0).text("Hatalı Koordinat (Boom)");
+
+        // Bust Text
+        const txtBust = gPoints.append("text").attr("class", "bust-label").text("Eğri İçi (Resesyon)").style("opacity", 0);
+
+        // State definitions
+        const states = {
+            initial: { 
+                I: 150, C: 200, i: 150, T: 200, 
+                gen_offset: 0, showArt: false, isBoom: false, isBust: false,
+                gen_label: "S"
+            },
+            savings: { 
+                I: 200, C: 150, i: 100, T: 280, 
+                gen_offset: 100, showArt: false, isBoom: false, isBust: false,
+                gen_label: "S'"
+            },
+            credit:  { 
+                I: 200, C: 200, i: 100, T: 280, 
+                gen_offset: 0, showArt: true, isBoom: true, isBust: false,
+                gen_label: "S"
+            },
+            bust: { 
+                I: 100, C: 150, i: 200, T: 140, 
+                gen_offset: 0, showArt: false, isBoom: false, isBust: true,
+                gen_label: "S" // Kredi balonu patlar, suni fon kaybolur, piyasa yüksek faizle daralır
+            },
+            recovery: { 
+                I: 150, C: 200, i: 150, T: 200, 
+                gen_offset: 0, showArt: false, isBoom: false, isBust: false,
+                gen_label: "S" // Hatalı yatırımlar temizlenir, eski doğal dengeye dönülür
+            }
+        };
+
+        function drawHayek(state, duration) {
+            const C = state.C;
+            const T = state.T;
+            const isBoom = state.isBoom;
+            
+            const numStages = 5;
+            const points = `${tl_ox},${tl_oy} ${tl_ox},${tl_oy - C} ${tl_ox - T},${tl_oy}`;
+            
+            let polygon = gHayek.select("polygon.main-triangle");
+            if(polygon.empty()) {
+                polygon = gHayek.append("polygon").attr("class", "main-triangle").attr("fill", "none").attr("stroke", "#2c3e50").attr("stroke-width", 2);
+            }
+            polygon.transition().duration(duration).attr("points", points);
+
+            const stages = gHayek.selectAll(".stage-line").data(d3.range(1, numStages));
+            stages.enter()
+                .append("line")
+                .attr("class", "stage-line hayek-line")
+                .merge(stages)
+                .transition().duration(duration)
+                .attr("x1", d => tl_ox - (T * (d / numStages)))
+                .attr("y1", tl_oy)
+                .attr("x2", d => tl_ox - (T * (d / numStages)))
+                .attr("y2", d => tl_oy - (C * (1 - d / numStages)));
+            stages.exit().remove();
+
+            if (isBoom) {
+                const baseC = states.initial.C;
+                const baseT = states.initial.T;
+                
+                // Malinvestment Region
+                const malPoints = `${tl_ox - baseT},${tl_oy} ${tl_ox - T},${tl_oy} ${tl_ox - baseT},${tl_oy - (C * (1 - baseT/T))}`;
+                let regionMal = gHayekRegions.select(".mal-region");
+                if(regionMal.empty()) regionMal = gHayekRegions.append("polygon").attr("class", "mal-region region-malinvestment").style("opacity", 0);
+                regionMal.transition().duration(duration).attr("points", malPoints).style("opacity", 1);
+                
+                let textMal = gHayekRegions.select(".mal-text");
+                if(textMal.empty()) textMal = gHayekRegions.append("text").attr("class", "mal-text region-label").text("Yanlış Yatırım").style("opacity", 0);
+                textMal.transition().duration(duration).attr("x", tl_ox - T + 40).attr("y", tl_oy - 20).style("opacity", 1);
+
+                // Overconsumption Region
+                const sustainC = states.savings.C; 
+                const overPoints = `${tl_ox},${tl_oy - sustainC} ${tl_ox},${tl_oy - C} ${tl_ox - T*(1 - sustainC/C)},${tl_oy - sustainC}`;
+                let regionOver = gHayekRegions.select(".over-region");
+                if(regionOver.empty()) regionOver = gHayekRegions.append("polygon").attr("class", "over-region region-overconsumption").style("opacity", 0);
+                regionOver.transition().duration(duration).attr("points", overPoints).style("opacity", 1);
+                
+                let textOver = gHayekRegions.select(".over-text");
+                if(textOver.empty()) textOver = gHayekRegions.append("text").attr("class", "over-text region-label").text("Aşırı Tüketim").style("opacity", 0);
+                textOver.transition().duration(duration).attr("x", tl_ox - 40).attr("y", tl_oy - sustainC - 20).style("opacity", 1);
+                
+            } else {
+                gHayekRegions.selectAll("polygon").transition().duration(duration).style("opacity", 0);
+                gHayekRegions.selectAll("text").transition().duration(duration).style("opacity", 0);
+            }
+        }
+
+        function updateScenario(scenarioKey) {
+            document.querySelectorAll('button').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`btn-${scenarioKey}`).classList.add('active');
+
+            const s = states[scenarioKey];
+            const duration = 1000;
+
+            // 1. Funds Market (Bottom-Right)
+            supplyGenuine.transition().duration(duration)
+                .attr("x1", br_ox + 50 + s.gen_offset).attr("y1", br_oy - 50)
+                .attr("x2", br_ox + 250 + s.gen_offset).attr("y2", br_oy - 250);
+            labelGenuine.transition().duration(duration)
+                .attr("x", br_ox + 260 + s.gen_offset).attr("y", br_oy - 260)
+                .text(s.gen_label);
+
+            if (s.showArt) {
+                supplyArtificial.transition().duration(duration).style("opacity", 1)
+                    .attr("x1", br_ox + 50 + 100).attr("y1", br_oy - 50) 
+                    .attr("x2", br_ox + 250 + 100).attr("y2", br_oy - 250);
+                labelArtificial.transition().duration(duration).style("opacity", 1)
+                    .attr("x", br_ox + 260 + 100).attr("y", br_oy - 260);
+            } else {
+                supplyArtificial.transition().duration(duration).style("opacity", 0);
+                labelArtificial.transition().duration(duration).style("opacity", 0);
+            }
+
+            ptFunds.transition().duration(duration)
+                .attr("cx", br_ox + s.I).attr("cy", br_oy - s.i);
+
+            // 2. PPF (Top-Right)
+            let ptClass = "point";
+            if(s.isBoom) ptClass = "point malinvestment-point";
+            if(s.isBust) ptClass = "point bust-point";
+
+            ptPPF.transition().duration(duration)
+                .attr("cx", tr_ox + s.I).attr("cy", tr_oy - s.C)
+                .attr("class", ptClass);
+
+            if(s.isBoom) {
+                const sustainC = states.savings.C;
+                errorLink.transition().duration(duration).style("opacity", 1)
+                    .attr("x1", tr_ox + s.I).attr("y1", tr_oy - sustainC)
+                    .attr("x2", tr_ox + s.I).attr("y2", tr_oy - s.C);
+                errorText.transition().duration(duration).style("opacity", 1)
+                    .attr("x", tr_ox + s.I + 10).attr("y", tr_oy - 175);
+            } else {
+                errorLink.transition().duration(duration).style("opacity", 0);
+                errorText.transition().duration(duration).style("opacity", 0);
+            }
+
+            if(s.isBust) {
+                txtBust.transition().duration(duration).style("opacity", 1)
+                    .attr("x", tr_ox + s.I + 15).attr("y", tr_oy - s.C + 5);
+            } else {
+                txtBust.transition().duration(duration).style("opacity", 0);
+            }
+
+            // 3. Hayek Triangle (Top-Left)
+            drawHayek(s, duration);
+
+            // 4. Connecting Dashed Lines
+            linkI.transition().duration(duration)
+                .attr("x1", br_ox + s.I).attr("y1", br_oy - s.i)
+                .attr("x2", tr_ox + s.I).attr("y2", tr_oy - s.C + 15);
+
+            linkC.transition().duration(duration)
+                .attr("x1", tr_ox + s.I).attr("y1", tr_oy - s.C)
+                .attr("x2", tl_ox + 15).attr("y2", tl_oy - s.C);
+        }
+
+        // Initialize default state
+        updateScenario('initial');
+
+    </script>
+</body>
+</html>
